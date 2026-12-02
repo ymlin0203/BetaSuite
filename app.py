@@ -554,11 +554,23 @@ def read_distance_matrix(distance_file: UploadedFile) -> pd.DataFrame:
     except Exception:
         pass
 
-    try:
-        df_dist = df_dist.apply(pd.to_numeric)
-    except Exception:
-        st.error("The distance matrix contains non-numeric values. Please check the matrix content.")
+    # Drop empty trailing columns/rows (e.g. a trailing tab or blank line in the file)
+    df_dist = df_dist.loc[:, ~(df_dist.columns.str.startswith("Unnamed") & df_dist.isna().all())]
+    df_dist = df_dist.loc[~((df_dist.index == "nan") & df_dist.isna().all(axis=1))]
+
+    df_num = df_dist.apply(pd.to_numeric, errors="coerce")
+    if df_num.isna().any().any():
+        rr, cc = df_num.isna().to_numpy().nonzero()
+        cells = [
+            f"row '{df_dist.index[i]}', column '{df_dist.columns[j]}': {df_dist.iat[i, j]!r}"
+            for i, j in list(zip(rr, cc))[:5]
+        ]
+        st.error(
+            "The distance matrix contains non-numeric or empty values. "
+            f"First problem cells ({len(rr)} total):\n\n- " + "\n- ".join(cells)
+        )
         st.stop()
+    df_dist = df_num
 
     return df_dist
 
@@ -577,7 +589,7 @@ def read_metadata(metadata_file: UploadedFile) -> pd.DataFrame:
         st.error("Metadata must contain a SampleID column and at least one variable column.")
         st.stop()
 
-    df_meta.columns.values[0] = "SampleID"
+    df_meta = df_meta.rename(columns={df_meta.columns[0]: "SampleID"})
     df_meta["SampleID"] = df_meta["SampleID"].astype(str).str.strip()
     return df_meta.set_index("SampleID")
 
