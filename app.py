@@ -845,13 +845,32 @@ def render_2d_plot(
     plt.close(fig)
 
 
-def render_3d_plot(df_merged: pd.DataFrame, color_var: str, color_args: dict):
+# Plotly names for the categorical palettes offered in the sidebar (matplotlib tab10 = D3 category10).
+PLOTLY_QUALITATIVE = {
+    "Set1": px.colors.qualitative.Set1,
+    "Set2": px.colors.qualitative.Set2,
+    "tab10": px.colors.qualitative.D3,
+    "Dark2": px.colors.qualitative.Dark2,
+}
+
+
+def render_3d_plot(df_merged: pd.DataFrame, color_var: str, plot_kind: str, palette: str):
     has_pc1_to_3 = all(pc in df_merged.columns for pc in ["PC1", "PC2", "PC3"])
 
     if not has_pc1_to_3:
         st.info("3D plotting is unavailable because PC1, PC2, or PC3 is missing.")
         return
 
+    if plot_kind == "categorical":
+        color_args = {
+            "color_discrete_sequence": PLOTLY_QUALITATIVE.get(palette, px.colors.qualitative.Set1),
+            "category_orders": {color_var: sorted(df_merged[color_var].unique().tolist())},
+        }
+    else:
+        color_args = {"color_continuous_scale": palette}
+
+    # An explicit Plotly template: Streamlit's own template only holds placeholder colours
+    # (#000001, #000002, ...) that its web page swaps for real ones, so an exported HTML file was all black.
     fig3d = px.scatter_3d(
         df_merged,
         x="PC1",
@@ -860,10 +879,11 @@ def render_3d_plot(df_merged: pd.DataFrame, color_var: str, color_args: dict):
         color=color_var,
         title=f"PCoA colored by {color_var}",
         labels={"PC1": "PC1", "PC2": "PC2", "PC3": "PC3"},
+        template="plotly_white",
         **color_args,
     )
 
-    st.plotly_chart(fig3d, use_container_width=True)
+    st.plotly_chart(fig3d, use_container_width=True, theme=None)
 
     html_bytes = fig3d.to_html(include_plotlyjs="cdn", full_html=True).encode("utf-8")
 
@@ -1195,7 +1215,7 @@ def main() -> None:
                 controls=controls,
             )
         else:
-            render_3d_plot(df_merged, color_var, color_args)
+            render_3d_plot(df_merged, color_var, plot_kind, palette)
 
     method, stat, p_value, error_msg = run_statistical_test(
         df_merged=df_merged,
